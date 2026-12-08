@@ -1,0 +1,17 @@
+name = "chat-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "chat.michaelrooney.dev/api/*", zone_name = "michaelrooney.dev" }
+]
+
+# Workers AI binding: the Worker calls the model through env.AI.
+# No API key exists anywhere: the binding is the credential.
+[ai]
+binding = "AI"
+
+# Swappable without touching code. List what's available with:
+#   npx wrangler ai models
+[vars]
+MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8"
