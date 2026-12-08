@@ -2,15 +2,20 @@
 //
 // Routes (via wrangler.toml): chat.michaelrooney.dev/api/*
 //   GET  /api/health  -> liveness check
-//   POST /api/chat    -> { messages: ChatMessage[] } -> { reply: string }
+//   POST /api/chat    -> { messages: ChatMessage[], turnstileToken: string }
+//                     -> { reply: string }
 //
 // Same origin as the front end, so no CORS headers are sent at all:
-// browsers on other sites can't call this. (curl can. Turnstile and
-// rate limiting come next and are the real gate.)
+// browsers on other sites can't call this. curl can, which is why every
+// chat request also needs a per-IP rate-limit pass and a valid Turnstile
+// token. Order is cheapest check first:
+//   size -> rate limit -> JSON/shape -> Turnstile (network call) -> model
 
 interface Env {
   AI: Ai;
   MODEL: string;
+  CHAT_LIMITER: RateLimit;
+  TURNSTILE_SECRET: string;
 }
 
 type ChatMessage = {
@@ -55,6 +60,14 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
     return json({ error: "Request too large." }, 413);
   }
 
+  // 2. Per-IP rate limit. CF-Connecting-IP is set by Cloudflare's edge,
+  //    so the client can't forge it.
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const { success: underLimit } = await env.CHAT_LIMITER.limit({ key: ip });
+  if (!underLimit) {
+    return json({ error: "Too many messages. Wait a minute and try again." }, 429);
+  }
+
   let body: unknown;
   try {
     body = JSON.parse(raw);
@@ -62,13 +75,24 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
     return json({ error: "Body must be JSON." }, 400);
   }
 
-  // 2. Validate the conversation shape.
+  // 3. Validate the conversation shape.
   const result = validateMessages(body);
   if ("error" in result) {
     return json({ error: result.error }, 400);
   }
 
-  // 3. Keep only the recent history, and put our system prompt first.
+  // 4. Turnstile: proves a real browser on our page made this request.
+  //    Tokens are single-use and expire after 5 minutes, so the front
+  //    end gets a fresh one for every message.
+  const token = (body as { turnstileToken?: unknown }).turnstileToken;
+  if (typeof token !== "string" || token === "") {
+    return json({ error: "Missing verification token." }, 403);
+  }
+  if (!(await verifyTurnstile(token, ip, env.TURNSTILE_SECRET))) {
+    return json({ error: "Verification failed. Refresh the page and try again." }, 403);
+  }
+
+  // 5. Keep only the recent history, and put our system prompt first.
   //    The client can't send a "system" role (validation rejects it),
   //    so visitors can't replace the instructions.
   const messages = [
@@ -76,7 +100,7 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
     ...result.messages.slice(-MAX_HISTORY),
   ];
 
-  // 4. Call the model.
+  // 6. Call the model.
   try {
     const output = (await env.AI.run(env.MODEL as keyof AiModels, {
       messages,
@@ -139,6 +163,45 @@ function validateMessages(
   }
 
   return { messages };
+}
+
+const ALLOWED_HOSTNAME = "chat.michaelrooney.dev";
+
+async function verifyTurnstile(
+  token: string,
+  ip: string,
+  secret: string,
+): Promise<boolean> {
+  const form = new FormData();
+  form.append("secret", secret);
+  form.append("response", token);
+  form.append("remoteip", ip);
+
+  try {
+    const res = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      { method: "POST", body: form },
+    );
+    const outcome = (await res.json()) as {
+      success: boolean;
+      hostname?: string;
+      "error-codes"?: string[];
+    };
+
+    if (!outcome.success) {
+      console.warn("Turnstile rejected:", outcome["error-codes"]);
+      return false;
+    }
+    // A token solved on some other site using our site key doesn't count.
+    if (outcome.hostname !== ALLOWED_HOSTNAME) {
+      console.warn("Turnstile hostname mismatch:", outcome.hostname);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("Turnstile verify failed:", err);
+    return false; // fail closed
+  }
 }
 
 // Workers AI models don't all answer in the same shape. Older ones return

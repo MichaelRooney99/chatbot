@@ -11,6 +11,20 @@ routes = [
 [ai]
 binding = "AI"
 
+# Per-IP rate limit: 10 chat requests per 60 seconds.
+# (period must be 10 or 60.) namespace_id is any number unique
+# within your account.
+[[ratelimits]]
+name = "CHAT_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Secrets (not in this file, set with `npx wrangler secret put`):
+#   TURNSTILE_SECRET  - Turnstile widget secret key
+
 # Swappable without touching code. List what's available with:
 #   npx wrangler ai models
 [vars]
