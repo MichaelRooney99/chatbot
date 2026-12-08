@@ -81,9 +81,9 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
     const output = (await env.AI.run(env.MODEL as keyof AiModels, {
       messages,
       max_tokens: MAX_REPLY_TOKENS,
-    })) as { response?: string };
+    })) as ModelOutput;
 
-    const reply = output.response?.trim();
+    const reply = extractReply(output);
     if (!reply) {
       return json({ error: "The model returned an empty reply." }, 502);
     }
@@ -139,6 +139,20 @@ function validateMessages(
   }
 
   return { messages };
+}
+
+// Workers AI models don't all answer in the same shape. Older ones return
+// { response: "..." }; newer ones (e.g. Gemma 4) return the OpenAI-style
+// { choices: [{ message: { content: "..." } }] }. Accepting both means
+// swapping MODEL in wrangler.toml never needs a code change.
+type ModelOutput = {
+  response?: string;
+  choices?: { message?: { content?: string | null } }[];
+};
+
+function extractReply(output: ModelOutput): string | undefined {
+  const text = output.response ?? output.choices?.[0]?.message?.content;
+  return text?.trim() || undefined;
 }
 
 function json(data: unknown, status = 200): Response {
