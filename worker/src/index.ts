@@ -28,7 +28,10 @@ type ChatMessage = {
 const MAX_BODY_BYTES = 20_000;
 const MAX_MESSAGE_CHARS = 1_000;
 const MAX_HISTORY = 10; // most recent messages sent to the model
-const MAX_REPLY_TOKENS = 400;
+// Budget for everything the model generates, including any hidden
+// reasoning it does before answering. 400 was too small for Gemma 4:
+// broader questions spent it all on reasoning and returned no answer.
+const MAX_REPLY_TOKENS = 1_500;
 
 const SYSTEM_PROMPT =
   "You are a helpful, friendly assistant on a developer's portfolio site. " +
@@ -105,11 +108,25 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
     const output = (await env.AI.run(env.MODEL as keyof AiModels, {
       messages,
       max_tokens: MAX_REPLY_TOKENS,
-    })) as ModelOutput;
+      // Ask the chat template to skip the thinking phase. A chat demo
+      // doesn't need it, and it's what was eating the token budget.
+      // Templates ignore keys they don't use, so this is safe on any model.
+      chat_template_kwargs: { enable_thinking: false },
+    } as AiTextGenerationInput)) as ModelOutput;
 
     const reply = extractReply(output);
     if (!reply) {
-      return json({ error: "The model returned an empty reply." }, 502);
+      // Log enough to tell *why* from `wrangler tail`: finish_reason
+      // "length" plus reasoning text means the budget went to thinking.
+      const choice = output.choices?.[0];
+      const thinking =
+        choice?.message?.reasoning_content ?? choice?.message?.reasoning ?? "";
+      console.warn("Empty reply:", JSON.stringify({
+        finish_reason: choice?.finish_reason,
+        usage: output.usage,
+        reasoning_chars: thinking.length,
+      }));
+      return json({ error: "The model didn't produce an answer. Try asking again, or more briefly." }, 502);
     }
     return json({ reply });
   } catch (err) {
@@ -210,7 +227,15 @@ async function verifyTurnstile(
 // swapping MODEL in wrangler.toml never needs a code change.
 type ModelOutput = {
   response?: string;
-  choices?: { message?: { content?: string | null } }[];
+  choices?: {
+    finish_reason?: string;
+    message?: {
+      content?: string | null;
+      reasoning_content?: string | null;
+      reasoning?: string | null;
+    };
+  }[];
+  usage?: unknown;
 };
 
 function extractReply(output: ModelOutput): string | undefined {

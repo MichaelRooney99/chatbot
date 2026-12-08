@@ -4,8 +4,6 @@ export type ChatResult =
   | { ok: true; reply: string }
   | { ok: false; status: number; error: string }
 
-// Same origin as the page (chat.michaelrooney.dev/api/*), so a relative
-// URL is all that's needed: no CORS, no hard-coded host.
 export async function sendChat(
   messages: ApiMessage[],
   turnstileToken: string,
