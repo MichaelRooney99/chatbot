@@ -53,6 +53,14 @@ const ROLE_LABEL: Record<DisplayMessage['role'], string> = {
 
 let nextId = 1
 
+// Touchscreen = on-screen keyboard. Focusing the input there pops the
+// keyboard open over the conversation, so focus only moves when the
+// visitor taps the input themselves.
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches
+
+/** Phone-width layout (matches the 640px breakpoint in index.css). */
+const isNarrow = () => window.matchMedia('(max-width: 640px)').matches
+
 export default function App() {
   const [mode, setMode] = useState<Mode>(DEFAULT_MODE)
   const [messages, setMessages] = useState<DisplayMessage[]>([])
@@ -71,6 +79,26 @@ export default function App() {
     if (log) log.scrollTop = log.scrollHeight
   }, [messages, sending])
 
+  // Phone layout: the input starts as one line and grows with the text
+  // (up to the CSS max-height), like a messaging app.
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    if (!isNarrow()) {
+      el.style.height = ''
+      return
+    }
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [input])
+
+  // When the keyboard opens on a phone the conversation area shrinks;
+  // keep the latest message in view.
+  function keepLatestVisible() {
+    const log = logRef.current
+    if (log && isNarrow()) setTimeout(() => (log.scrollTop = log.scrollHeight), 300)
+  }
+
   const trimmed = input.trim()
   const tooLong = input.length > MAX_MESSAGE_CHARS
   const canSend =
@@ -81,6 +109,9 @@ export default function App() {
     if (!content || sending || !turnstile.token) return
 
     const userMessage: DisplayMessage = { id: nextId++, role: 'user', content }
+
+    // Close the keyboard while waiting, so the answer is visible when it arrives.
+    if (isTouch()) inputRef.current?.blur()
 
     // Only real turns go to the API; local notices are display-only.
     const history: ApiMessage[] = [...messages, userMessage]
@@ -112,7 +143,7 @@ export default function App() {
       ])
       setInput(content)
     }
-    inputRef.current?.focus()
+    if (!isTouch()) inputRef.current?.focus()
   }
 
   function handleSubmit(e: FormEvent) {
@@ -130,7 +161,7 @@ export default function App() {
 
   function clearChat() {
     setMessages([])
-    inputRef.current?.focus()
+    if (!isTouch()) inputRef.current?.focus()
   }
 
   // A conversation belongs to one mode: mixing general-chat history into
@@ -207,7 +238,7 @@ export default function App() {
                       className="suggestion"
                       onClick={() => {
                         setInput(s)
-                        inputRef.current?.focus()
+                        if (!isTouch()) inputRef.current?.focus()
                       }}
                     >
                       {s}
@@ -259,8 +290,9 @@ export default function App() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
+            onFocus={keepLatestVisible}
             placeholder={config.placeholder}
-            rows={2}
+            rows={1}
             aria-describedby="composer-help"
             aria-invalid={tooLong}
           />
@@ -283,7 +315,7 @@ export default function App() {
           <div className="verify">
             <div ref={turnstile.containerRef} />
             {verifyStatus && (
-              <p className="verify-status" role="status">
+              <p className={turnstile.failed ? 'verify-status error' : 'verify-status'} role="status">
                 {verifyStatus}
               </p>
             )}

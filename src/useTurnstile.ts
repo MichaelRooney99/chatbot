@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 type TurnstileOptions = {
   sitekey: string
   theme?: 'light' | 'dark' | 'auto'
+  appearance?: 'always' | 'execute' | 'interaction-only'
   callback?: (token: string) => void
   'expired-callback'?: () => void
   'error-callback'?: () => void
@@ -70,6 +71,9 @@ export function useTurnstile(siteKey: string): TurnstileState {
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
           theme: 'dark',
+          // Invisible unless Cloudflare actually needs the visitor to click
+          // something; most visitors never see a widget at all.
+          appearance: 'interaction-only',
           callback: (t) => {
             setToken(t)
             setFailed(false)
