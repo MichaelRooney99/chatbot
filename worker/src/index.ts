@@ -35,7 +35,12 @@ type ChatMessage = {
 // Limits that protect the free daily allocation. Enforced here, never
 // trusted from the client.
 const MAX_BODY_BYTES = 20_000;
-const MAX_MESSAGE_CHARS = 1_000;
+const MAX_MESSAGE_CHARS = 1_000; // what a visitor can type
+// Earlier assistant replies come back from the browser as history. They're
+// the bot's own words, often longer than 1,000 chars, so rejecting them
+// broke every request after a long answer. They're shortened instead: still
+// bounded, since the browser could send anything in that slot.
+const MAX_HISTORY_REPLY_CHARS = 2_000;
 const MAX_HISTORY = 10; // most recent messages sent to the model
 // Budget for everything the model generates, including any hidden
 // reasoning it does before answering. 400 was too small for Gemma 4:
@@ -202,10 +207,14 @@ function validateMessages(
     if (typeof content !== "string" || content.trim() === "") {
       return { error: "content must be a non-empty string." };
     }
-    if (content.length > MAX_MESSAGE_CHARS) {
+    if (role === "user" && content.length > MAX_MESSAGE_CHARS) {
       return { error: `Messages are limited to ${MAX_MESSAGE_CHARS} characters.` };
     }
-    messages.push({ role, content: content.trim() });
+    const text = content.trim();
+    messages.push({
+      role,
+      content: role === "assistant" ? text.slice(0, MAX_HISTORY_REPLY_CHARS) : text,
+    });
   }
 
   if (messages[messages.length - 1].role !== "user") {
