@@ -34,10 +34,32 @@ const NOISE = /^(\d{1,3}|[↗→←·•|–—-]+)$/
 
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+/**
+ * Cloudflare's Email Address Obfuscation (on for proxied sites) replaces
+ * every address in served HTML with "[email protected]" plus the real
+ * address XOR-encoded in a data-cfemail attribute: first byte is the key,
+ * each following byte XOR key is one character. Decoding it here keeps the
+ * index from storing (and the bot from repeating) the placeholder.
+ */
+export function decodeCfEmail(hex: string): string {
+  const key = parseInt(hex.slice(0, 2), 16)
+  let out = ''
+  for (let i = 2; i < hex.length; i += 2) {
+    out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key)
+  }
+  return out
+}
+
 /** Turn one portfolio page into a title + heading-delimited sections. */
 export function extractPage(url: string, html: string): Doc {
   const $ = cheerio.load(html)
   const root = $('main').first().length ? $('main').first() : $('body')
+
+  root.find('[data-cfemail]').each((_, el) => {
+    const hex = $(el).attr('data-cfemail') ?? ''
+    if (/^[0-9a-f]{4,}$/i.test(hex)) $(el).replaceWith(decodeCfEmail(hex))
+  })
+
   root.find(REMOVE).remove()
 
   const h1 = collapse(root.find('h1').first().text())
