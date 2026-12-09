@@ -16,7 +16,12 @@ try {
 const args = process.argv.slice(2)
 const topFlag = args.indexOf('--top')
 const top = topFlag >= 0 ? Number(args[topFlag + 1]) : 6
-const question = args.filter((_, i) => i !== topFlag && i !== topFlag + 1).join(' ').trim()
+// Drop "--top N" only when it's present. (Without the guard, indexOf
+// returns -1 and "topFlag + 1" silently removed the first argument,
+// which is the whole question when the shell passes it as one string.)
+const question = (topFlag >= 0 ? args.filter((_, i) => i !== topFlag && i !== topFlag + 1) : args)
+  .join(' ')
+  .trim()
 
 async function main() {
   if (!question) throw new Error('Usage: npm run query -- "your question"')
