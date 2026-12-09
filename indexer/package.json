@@ -5,6 +5,8 @@
   "description": "Builds the portfolio-mode search index: michaelrooney.dev pages -> chunks -> embeddings -> Vectorize.",
   "scripts": {
     "dry-run": "tsx src/index.ts",
+    "upload": "tsx src/upload.ts",
+    "query": "tsx src/query.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
