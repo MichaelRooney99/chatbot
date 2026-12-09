@@ -11,6 +11,16 @@ on:
   # the manifest cache from expiring (GitHub drops caches unused for 7 days).
   schedule:
     - cron: '17 9 * * 1,4' # Mon + Thu, 09:17 UTC (03:17 Central)
+  # Changes to how the site is crawled or chunked. Incremental, so a code
+  # change that doesn't alter any chunk embeds nothing; one that changes
+  # every chunk (e.g. the label format) re-embeds everything, as it must.
+  push:
+    branches: [main]
+    paths:
+      - 'indexer/src/**'
+      - 'indexer/sources.json'
+      - 'indexer/package-lock.json'
+      - '.github/workflows/indexer.yml'
   # "Run workflow" button.
   workflow_dispatch:
     inputs:

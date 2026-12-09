@@ -1,0 +1,65 @@
+name: Deploy Worker
+
+# Any push that touches worker/ type-checks the Worker and deploys it, so a
+# commit never sits on main while an older Worker keeps serving.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/worker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deploys in order; a newer push waits for the running deploy to finish
+# rather than cancelling it halfway.
+concurrency:
+  group: worker-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Gate: a type error stops the deploy here, before anything changes.
+      # Types are regenerated from wrangler.toml so a binding added there
+      # but missing in code (or the reverse) fails the check.
+      - name: Type-check
+        run: |
+          npx --yes wrangler@4 types
+          npx --yes -p typescript@5 tsc --noEmit -p .
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          wranglerVersion: '4'
+          command: deploy
+
+      - name: Health check
+        run: |
+          for attempt in 1 2 3 4 5; do
+            body=$(curl -fsS https://chat.michaelrooney.dev/api/health) && echo "$body" | grep -q '"ok":true' && {
+              echo "Health check passed: $body"
+              echo "### Worker deployed" >> "$GITHUB_STEP_SUMMARY"
+              echo "Commit \`${GITHUB_SHA::7}\`, /api/health: \`$body\`" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            }
+            sleep 5
+          done
+          echo "::error::/api/health did not return ok after deploy"
+          exit 1
