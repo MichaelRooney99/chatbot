@@ -50,9 +50,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -61,7 +61,7 @@ jobs:
       - run: npm ci
 
       # The newest saved manifest (hash of every chunk last uploaded).
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: indexer/.state
           key: indexer-manifest-${{ github.run_id }}
@@ -85,13 +85,13 @@ jobs:
 
       # Only reached when the upload succeeded, so the cache never records
       # chunks that didn't actually make it into the index.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         with:
           path: indexer/.state
           key: indexer-manifest-${{ github.run_id }}
 
       # Kept for 14 days: what the crawl saw, for checking a bad answer later.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: index-report-${{ github.run_number }}

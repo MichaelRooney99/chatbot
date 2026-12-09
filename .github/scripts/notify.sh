@@ -47,5 +47,7 @@ content+="
 
 # jq builds the JSON, so quotes or newlines in the text can't break it.
 # allowed_mentions blocks any @everyone that sneaks into a message.
-jq -n --arg content "$content" '{content: $content, allowed_mentions: {parse: []}}' \
+# Shows as the sender's name; GITHUB_WORKFLOW is the workflow's `name:` line.
+jq -n --arg content "$content" --arg username "Chatbot · ${GITHUB_WORKFLOW}" \
+  '{content: $content, username: $username, allowed_mentions: {parse: []}}' \
   | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$DISCORD_WEBHOOK_URL"
