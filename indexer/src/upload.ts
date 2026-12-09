@@ -151,7 +151,7 @@ async function main() {
     await writeFile(process.env.GITHUB_STEP_SUMMARY, `### Index upload\n\n${summary}\n`, { flag: 'a' })
   }
 }
-
+ 
 main().catch((err) => {
   console.error(err instanceof Error ? err.message : err)
   process.exit(1)
