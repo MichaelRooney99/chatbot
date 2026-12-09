@@ -3,10 +3,13 @@ name: Deploy front end to GitHub Pages
 on:
   push:
     branches: [main]
-    # The Worker deploys separately with `wrangler deploy`; changes that
-    # only touch worker/ don't need a Pages rebuild.
+    # The Worker deploys separately with `wrangler deploy` and the indexer
+    # runs on its own workflow; changes that only touch those don't need a
+    # Pages rebuild.
     paths-ignore:
       - 'worker/**'
+      - 'indexer/**'
+      - '.github/workflows/indexer.yml'
   workflow_dispatch:
 
 permissions:

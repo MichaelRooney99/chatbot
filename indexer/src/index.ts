@@ -19,6 +19,7 @@ import type { Chunk, Doc, Sources } from './types.ts'
 const OUT_DIR = new URL('../out/', import.meta.url)
 const USER_AGENT = 'chatbot-indexer (+https://chat.michaelrooney.dev)'
 const CONCURRENCY = 4
+const RUN_STAMP = Date.now()
 
 const args = process.argv.slice(2)
 const limit = Number(argValue('--limit') ?? Infinity)
@@ -32,7 +33,11 @@ function argValue(flag: string): string | undefined {
 async function fetchText(url: string, headers: Record<string, string> = {}): Promise<string | null> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await fetch(url, {
+      // Unique query string per run: right after a deploy, GitHub Pages'
+      // CDN can still serve the old copy of a page for a few minutes, and
+      // a distinct URL skips that cache. Stored URLs stay clean.
+      const fresh = `${url}${url.includes('?') ? '&' : '?'}_=${RUN_STAMP}`
+      const res = await fetch(fresh, {
         headers: { 'User-Agent': USER_AGENT, ...headers },
         signal: AbortSignal.timeout(15_000),
       })

@@ -1,0 +1,89 @@
+name: Re-index portfolio for the chatbot
+
+# Rebuilds the Vectorize index portfolio mode searches. Incremental: only
+# chunks whose text changed get re-embedded (see indexer/src/upload.ts).
+on:
+  # Sent by michael-rooney-portfolio's notify-chatbot workflow once a push
+  # is actually live on GitHub Pages.
+  repository_dispatch:
+    types: [portfolio-updated]
+  # Safety net for anything the push trigger missed. Twice a week also keeps
+  # the manifest cache from expiring (GitHub drops caches unused for 7 days).
+  schedule:
+    - cron: '17 9 * * 1,4' # Mon + Thu, 09:17 UTC (03:17 Central)
+  # "Run workflow" button.
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Re-embed everything (after changing chunking or the model)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A burst of portfolio pushes collapses into one run: a newer run cancels
+# an older one still in progress. Safe, because the manifest is only saved
+# after a run fully succeeds, so a cancelled run's work is redone next time.
+concurrency:
+  group: indexer
+  cancel-in-progress: true
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: indexer
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: indexer/package-lock.json
+
+      - run: npm ci
+
+      # The newest saved manifest (hash of every chunk last uploaded).
+      - uses: actions/cache/restore@v4
+        with:
+          path: indexer/.state
+          key: indexer-manifest-${{ github.run_id }}
+          restore-keys: indexer-manifest-
+
+      - name: Crawl and chunk the site
+        run: |
+          npm run dry-run
+          {
+            echo '### Crawl report'
+            echo '```'
+            cat out/report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload changes to Vectorize
+        run: npm run upload -- ${{ inputs.full && '--full' || '' }}
+
+      # Only reached when the upload succeeded, so the cache never records
+      # chunks that didn't actually make it into the index.
+      - uses: actions/cache/save@v4
+        with:
+          path: indexer/.state
+          key: indexer-manifest-${{ github.run_id }}
+
+      # Kept for 14 days: what the crawl saw, for checking a bad answer later.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: index-report-${{ github.run_number }}
+          path: |
+            indexer/out/report.txt
+            indexer/out/chunks-preview.md
+          retention-days: 14
+          if-no-files-found: ignore

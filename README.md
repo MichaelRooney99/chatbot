@@ -4,7 +4,7 @@ A general-purpose AI chat assistant at **[chat.michaelrooney.dev](https://chat.m
 
 React + TypeScript front end on GitHub Pages; a Cloudflare Worker at `/api/*` on the same domain calls Cloudflare Workers AI. There are no API keys in the browser, and conversations are never stored.
 
-**In progress: Portfolio mode.** A toggle that answers questions about [michaelrooney.dev](https://michaelrooney.dev) using retrieval-augmented generation: the site is split into chunks, embedded, and stored in Cloudflare Vectorize; each question pulls the closest chunks and the model answers only from them, with links to its sources. The indexer (`indexer/`) is built; the Worker and UI side are next.
+**Portfolio mode** answers questions about [michaelrooney.dev](https://michaelrooney.dev) using retrieval-augmented generation: the site is split into chunks, embedded, and stored in Cloudflare Vectorize; each question pulls the closest chunks plus a site overview, and the model answers only from them, citing the pages it used. Questions the site doesn't cover, including personal ones, get "the site doesn't cover this" rather than a guess. The index refreshes automatically after each portfolio deploy, re-embedding only the passages that changed.
 
 ## How it fits together
 
@@ -20,7 +20,7 @@ Because the page and the API share one origin, the browser never makes a cross-o
 |---|---|---|
 | `/` (`src/`, `index.html`) | React + TypeScript front end | GitHub Actions → Pages, on push to `main` |
 | `worker/` | Cloudflare Worker: validation, rate limit, Turnstile, model call | `npx wrangler deploy` |
-| `indexer/` | Builds the portfolio-mode search index from the site's sitemap | run manually (scheduled Action planned) |
+| `indexer/` | Builds the portfolio-mode search index from the site's sitemap | `indexer.yml`: after each portfolio deploy, twice weekly, or manually |
 
 ## Protecting a public AI endpoint
 
@@ -75,5 +75,6 @@ npm run dry-run
 | `.env.local` (local, gitignored) + GitHub Actions variable | `VITE_TURNSTILE_SITE_KEY`: public by design, kept out of git anyway |
 | `worker/wrangler.toml` | AI binding, rate limit, `MODEL` |
 | Worker secret | `TURNSTILE_SECRET`, set with `npx wrangler secret put` |
-| `indexer/sources.json` | sitemap URL, extra pages to include, pages to exclude |
+| `indexer/sources.json` | sitemap URL, extra pages to include, pages to exclude, pages in the overview |
+| Repo secrets (Actions) | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI + Vectorize, Edit) for `indexer.yml` |
 | Vectorize index | `portfolio`, 768 dimensions, cosine |
