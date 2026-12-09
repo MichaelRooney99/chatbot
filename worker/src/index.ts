@@ -124,7 +124,11 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
       if (offTopic(retrieval)) return json({ reply: NOT_COVERED, sources: [] });
       prompt = await buildPrompt(env, retrieval.kept, result.messages);
     } catch (err) {
-      console.error("Retrieval failed:", err instanceof Error ? err.message : err);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error("Retrieval failed:", message);
+      // Searching embeds the question, which uses the same daily allowance
+      // as chat, so running out shows up here first in portfolio mode.
+      if (isQuotaError(message)) return json({ error: QUOTA_MESSAGE }, 503);
       return json({ error: "Search is unavailable right now. Try General mode." }, 502);
     }
     return answer(env, prompt.messages, prompt.sources);
@@ -172,12 +176,7 @@ async function answer(
     console.error("AI.run failed:", message);
 
     // Free-plan daily allocation used up: calls fail instead of billing.
-    if (/4006|neuron|allocation/i.test(message)) {
-      return json(
-        { error: "The demo has used today's free AI allowance. It resets at 6 PM Central." },
-        503,
-      );
-    }
+    if (isQuotaError(message)) return json({ error: QUOTA_MESSAGE }, 503);
     return json({ error: "The AI service is unavailable right now." }, 502);
   }
 }
@@ -297,6 +296,14 @@ function cleanReply(text: string | undefined): string | undefined {
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^(\s*)[*•]\s+/gm, "$1- ")
     .trim() || undefined;
+}
+
+const QUOTA_MESSAGE =
+  "The demo has used today's free AI allowance. It resets at 6 PM Central.";
+
+/** Workers AI's "daily free allocation used up" error (code 4006). */
+function isQuotaError(message: string): boolean {
+  return /4006|neuron|allocation/i.test(message);
 }
 
 function json(data: unknown, status = 200): Response {

@@ -8,8 +8,9 @@
 // Reads out/chunks.json exactly as the dry run wrote it, so what gets
 // uploaded is what was reviewed. Run `npm run dry-run` first.
 //
-// Why incremental: a full rebuild embeds ~1,100 chunks, about 1,400 Neurons,
-// or ~14% of the free daily Workers AI allowance that chat also uses. A new
+// Why incremental: a full rebuild embeds ~1,100 chunks, about 2,500-3,000
+// Neurons (measured on the Workers AI dashboard, 2026-12-08), or roughly a
+// quarter of the free daily allowance that chat also uses. A new
 // journal entry changes ~10 chunks. .state/manifest.json remembers a hash
 // of every chunk uploaded last time; only chunks whose hash changed, or
 // that the index doesn't actually hold, get embedded again.
