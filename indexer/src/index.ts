@@ -89,20 +89,24 @@ async function collectSite(sources: Sources): Promise<Doc[]> {
 }
 
 function report(chunks: Chunk[], docs: Doc[]): string {
-  const sizes = chunks.map((c) => c.estTokens).sort((a, b) => a - b)
+  // The overview is fetched by ID, never searched, so it gets its own line
+  // instead of skewing the per-passage stats (it's ~2,000 tokens).
+  const overview = chunks.find((c) => c.id === OVERVIEW_ID)
+  const passages = chunks.filter((c) => c.id !== OVERVIEW_ID)
+  const sizes = passages.map((c) => c.estTokens).sort((a, b) => a - b)
   const pct = (p: number) => sizes[Math.min(sizes.length - 1, Math.floor(p * sizes.length))] ?? 0
   const perDoc = new Map<string, number>()
-  for (const c of chunks) perDoc.set(c.url, (perDoc.get(c.url) ?? 0) + 1)
+  for (const c of passages) perDoc.set(c.url, (perDoc.get(c.url) ?? 0) + 1)
   const empty = docs.filter((d) => !perDoc.has(d.url)).map((d) => d.url)
-  // The overview is fetched by ID, not searched, so its length is fine.
-  const tooBig = chunks.filter((c) => c.estTokens > 480 && c.id !== OVERVIEW_ID)
+  const tooBig = passages.filter((c) => c.estTokens > 480)
 
   const top = [...perDoc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
   return [
     `Pages: ${docs.length}`,
-    `Chunks: ${chunks.length}`,
-    `Est. tokens per chunk: min ${sizes[0] ?? 0}, median ${pct(0.5)}, p95 ${pct(0.95)}, max ${sizes[sizes.length - 1] ?? 0}`,
-    `Stored dimensions: ${chunks.length * 768} (free tier: 5,000,000)`,
+    `Chunks: ${chunks.length} (${passages.length} passages + ${overview ? 1 : 0} overview)`,
+    `Est. tokens per passage: min ${sizes[0] ?? 0}, median ${pct(0.5)}, p95 ${pct(0.95)}, max ${sizes[sizes.length - 1] ?? 0}`,
+    `Overview: ~${overview?.estTokens ?? 0} tokens (fetched by ID, not searched)`,
+     `Stored dimensions: ${chunks.length * 768} (free tier: 5,000,000)`,
     '',
     `Most chunks per doc:`,
     ...top.map(([url, n]) => `  ${String(n).padStart(3)}  ${url}`),
