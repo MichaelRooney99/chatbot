@@ -7,15 +7,42 @@ import {
   MAX_MESSAGE_CHARS,
   type ApiMessage,
   type DisplayMessage,
+  type Mode,
 } from './types.ts'
 
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string
 
-const SUGGESTIONS = [
-  'Explain DNS like I’m new to networking.',
-  'Give me three tips for writing a clear bug report.',
-  'What’s the difference between TCP and UDP?',
-]
+/** Mode the page opens in. */
+const DEFAULT_MODE: Mode = 'general'
+
+// Everything that differs per mode, in one lookup table.
+const MODE_CONFIG: Record<
+  Mode,
+  { label: string; intro: string; placeholder: string; suggestions: string[] }
+> = {
+  general: {
+    label: 'General',
+    intro:
+      'A general-purpose AI assistant. Conversations aren’t stored anywhere: reloading the page clears them.',
+    placeholder: 'Ask anything…',
+    suggestions: [
+      'Explain DNS like I’m new to networking.',
+      'Give me three tips for writing a clear bug report.',
+      'What’s the difference between TCP and UDP?',
+    ],
+  },
+  portfolio: {
+    label: 'About Mike’s work',
+    intro:
+      'Answers come only from michaelrooney.dev, with links to the pages they’re based on. If the site doesn’t cover something, it says so.',
+    placeholder: 'Ask about Mike’s projects, homelab or certifications…',
+    suggestions: [
+      'What is the homelab status page?',
+      'What has Mike built with React?',
+      'Which certifications is Mike working toward?',
+    ],
+  },
+}
 
 // Screen-reader labels per row type (lookup table, not if/else).
 const ROLE_LABEL: Record<DisplayMessage['role'], string> = {
@@ -27,7 +54,9 @@ const ROLE_LABEL: Record<DisplayMessage['role'], string> = {
 let nextId = 1
 
 export default function App() {
+  const [mode, setMode] = useState<Mode>(DEFAULT_MODE)
   const [messages, setMessages] = useState<DisplayMessage[]>([])
+  const config = MODE_CONFIG[mode]
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const turnstile = useTurnstile(SITE_KEY)
@@ -63,7 +92,7 @@ export default function App() {
     setInput('')
     setSending(true)
 
-    const result = await sendChat(history, turnstile.token)
+    const result = await sendChat(history, turnstile.token, mode)
 
     // Tokens are single-use: get a fresh one whatever happened.
     turnstile.reset()
@@ -72,7 +101,7 @@ export default function App() {
     if (result.ok) {
       setMessages((prev) => [
         ...prev,
-        { id: nextId++, role: 'assistant', content: result.reply },
+        { id: nextId++, role: 'assistant', content: result.reply, sources: result.sources },
       ])
     } else {
       // Take the unanswered message back out and return it to the input,
@@ -104,6 +133,14 @@ export default function App() {
     inputRef.current?.focus()
   }
 
+  // A conversation belongs to one mode: mixing general-chat history into
+  // grounded answers (or the reverse) confuses both, so switching starts over.
+  function changeMode(next: Mode) {
+    if (next === mode || sending) return
+    setMode(next)
+    setMessages([])
+  }
+
   const verifyStatus = turnstile.failed
     ? 'Verification failed to load. Refresh the page to try again.'
     : turnstile.token === null && !sending
@@ -130,11 +167,25 @@ export default function App() {
         <div className="intro">
           <span className="eyebrow">Project · Cloudflare Workers AI</span>
           <h1>AI Chat</h1>
-          <p>
-            A general-purpose AI assistant. Conversations aren’t stored
-            anywhere: reloading the page clears them.
-          </p>
+          <p>{config.intro}</p>
         </div>
+
+        <fieldset className="mode-toggle">
+          <legend className="sr-only">Chat mode</legend>
+          {(Object.keys(MODE_CONFIG) as Mode[]).map((m) => (
+            <label key={m} className={m === mode ? 'mode-option active' : 'mode-option'}>
+              <input
+                type="radio"
+                name="mode"
+                value={m}
+                checked={m === mode}
+                disabled={sending}
+                onChange={() => changeMode(m)}
+              />
+              {MODE_CONFIG[m].label}
+            </label>
+          ))}
+        </fieldset>
 
         <div
           ref={logRef}
@@ -149,7 +200,7 @@ export default function App() {
             <div className="empty">
               <p>Try one of these, or ask anything:</p>
               <ul>
-                {SUGGESTIONS.map((s) => (
+                {config.suggestions.map((s) => (
                   <li key={s}>
                     <button
                       type="button"
@@ -172,6 +223,21 @@ export default function App() {
               <span className="sr-only">{ROLE_LABEL[m.role]}: </span>
               {/* Model output is untrusted: rendered as text, never HTML. */}
               {m.content}
+              {m.sources && m.sources.length > 0 && (
+                <div className="sources">
+                  <span className="sources-label">Sources</span>
+                  <ol>
+                    {m.sources.map((src) => (
+                      <li key={src.n} value={src.n}>
+                        <a href={src.url} target="_blank" rel="noopener noreferrer">
+                          {src.title}
+                          <span className="sr-only"> (opens in a new tab)</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
             </div>
           ))}
 
@@ -193,7 +259,7 @@ export default function App() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask anything…"
+            placeholder={config.placeholder}
             rows={2}
             aria-describedby="composer-help"
             aria-invalid={tooLong}

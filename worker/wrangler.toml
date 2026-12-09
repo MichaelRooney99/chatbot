@@ -11,6 +11,12 @@ routes = [
 [ai]
 binding = "AI"
 
+# Portfolio-mode search index, built by indexer/ (same embedding model
+# and pooling on both sides).
+[[vectorize]]
+binding = "VECTORIZE"
+index_name = "portfolio"
+
 # Per-IP rate limit: 10 chat requests per 60 seconds.
 # (period must be 10 or 60.) namespace_id is any number unique
 # within your account.

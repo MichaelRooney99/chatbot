@@ -2,21 +2,30 @@
 //
 // Routes (via wrangler.toml): chat.michaelrooney.dev/api/*
 //   GET  /api/health  -> liveness check
-//   POST /api/chat    -> { messages: ChatMessage[], turnstileToken: string }
-//                     -> { reply: string }
+//   POST /api/chat    -> { messages: ChatMessage[], turnstileToken: string,
+//                          mode?: "general" | "portfolio" }
+//                     -> { reply: string, sources?: Source[] }
+//
+// General mode: open-ended chat. Portfolio mode: answers only from
+// michaelrooney.dev via retrieval (see portfolio.ts).
 //
 // Same origin as the front end, so no CORS headers are sent at all:
 // browsers on other sites can't call this. curl can, which is why every
 // chat request also needs a per-IP rate-limit pass and a valid Turnstile
 // token. Order is cheapest check first:
-//   size -> rate limit -> JSON/shape -> Turnstile (network call) -> model
+//   size -> rate limit -> JSON/shape -> Turnstile (network call)
+//   -> [portfolio: retrieval] -> model
+
+import { NOT_COVERED, buildPrompt, retrieve, type Source } from "./portfolio";
 
 interface Env {
   AI: Ai;
   MODEL: string;
   CHAT_LIMITER: RateLimit;
   TURNSTILE_SECRET: string;
+  VECTORIZE: Vectorize;
 }
+
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -78,10 +87,14 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
     return json({ error: "Body must be JSON." }, 400);
   }
 
-  // 3. Validate the conversation shape.
+  // 3. Validate the conversation shape and mode.
   const result = validateMessages(body);
   if ("error" in result) {
     return json({ error: result.error }, 400);
+  }
+  const mode = (body as { mode?: unknown }).mode ?? "general";
+  if (mode !== "general" && mode !== "portfolio") {
+    return json({ error: "mode must be 'general' or 'portfolio'." }, 400);
   }
 
   // 4. Turnstile: proves a real browser on our page made this request.
@@ -95,15 +108,36 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
     return json({ error: "Verification failed. Refresh the page and try again." }, 403);
   }
 
-  // 5. Keep only the recent history, and put our system prompt first.
-  //    The client can't send a "system" role (validation rejects it),
-  //    so visitors can't replace the instructions.
-  const messages = [
+  // 5. Build the model input. The client can't send a "system" role
+  //    (validation rejects it), so visitors can't replace the instructions.
+  if (mode === "portfolio") {
+    let matches;
+    try {
+      matches = await retrieve(env, result.messages);
+    } catch (err) {
+      console.error("Retrieval failed:", err instanceof Error ? err.message : err);
+      return json({ error: "Search is unavailable right now. Try General mode." }, 502);
+    }
+    // Nothing relevant: fixed reply, no model call. Doesn't depend on a
+    // small model admitting it doesn't know, and costs nothing.
+    if (matches.length === 0) return json({ reply: NOT_COVERED, sources: [] });
+
+    const prompt = buildPrompt(matches, result.messages);
+    return answer(env, prompt.messages, prompt.sources);
+  }
+
+  return answer(env, [
     { role: "system", content: SYSTEM_PROMPT },
     ...result.messages.slice(-MAX_HISTORY),
-  ];
+  ]);
+}
 
-  // 6. Call the model.
+/** 6. Call the model; shared by both modes. */
+async function answer(
+  env: Env,
+  messages: { role: string; content: string }[],
+  sources?: Source[],
+): Promise<Response> {
   try {
     const output = (await env.AI.run(env.MODEL as keyof AiModels, {
       messages,
@@ -128,7 +162,7 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
       }));
       return json({ error: "The model didn't produce an answer. Try asking again, or more briefly." }, 502);
     }
-    return json({ reply });
+    return json(sources ? { reply, sources } : { reply });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("AI.run failed:", message);
