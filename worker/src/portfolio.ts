@@ -69,9 +69,25 @@ const SYSTEM_PROMPT = [
 type Match = { id: string; score: number; metadata?: Record<string, unknown> };
 
 /** Text used to search: the latest question, plus the one before it for follow-ups. */
+// The site is written in first person ("I built…") but visitors ask in
+// third person ("What has Mike built?"). Swapping the name for I/my in the
+// search text only lifted the right page to #1 in testing (React: 0.661 →
+// 0.697). Grammar doesn't matter to the embedding ("What has I built"
+// scored the same), so a plain swap is enough. Gemma still sees the
+// visitor's original wording.
+const NAME_TO_FIRST_PERSON: [RegExp, string][] = [
+  [/\b(?:Michael Rooney|Mike|Michael)['’]s\b/gi, "my"],
+  [/\b(?:Michael Rooney|Mike|Michael)\b/gi, "I"],
+];
+
+function toFirstPerson(text: string): string {
+  return NAME_TO_FIRST_PERSON.reduce((t, [pattern, swap]) => t.replace(pattern, swap), text);
+}
+
+/** Text used to search: the latest question, plus the one before it for follow-ups. */
 function searchText(messages: ChatMessage[]): string {
   const userTurns = messages.filter((m) => m.role === "user").map((m) => m.content);
-  return userTurns.slice(-2).join("\n");
+  return toFirstPerson(userTurns.slice(-2).join("\n"));
 }
 
 export type Retrieval = {
