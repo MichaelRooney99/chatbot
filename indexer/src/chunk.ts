@@ -19,7 +19,10 @@ export function chunkDoc(doc: Doc): Chunk[] {
   const texts: { heading: string; text: string }[] = []
 
   for (const section of doc.sections) {
-    const prefix = section.heading ? `${doc.title} › ${section.heading}` : doc.title
+    // "Title (May 28, 2026) › Heading": the date lets the model tell an
+    // April note from a December one when they disagree.
+    const label = doc.date ? `${doc.title} (${doc.date})` : doc.title
+    const prefix = section.heading ? `${label} › ${section.heading}` : label
     for (const group of groupParagraphs(section.paragraphs.flatMap(splitLong))) {
       texts.push({ heading: section.heading, text: `${prefix}\n\n${group.join('\n\n')}` })
     }

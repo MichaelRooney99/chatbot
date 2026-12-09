@@ -16,7 +16,7 @@
 //   size -> rate limit -> JSON/shape -> Turnstile (network call)
 //   -> [portfolio: retrieval] -> model
 
-import { NOT_COVERED, buildPrompt, retrieve, type Source } from "./portfolio";
+import { NOT_COVERED, buildPrompt, citedSources, offTopic, retrieve, type Source } from "./portfolio";
 
 interface Env {
   AI: Ai;
@@ -111,18 +111,17 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
   // 5. Build the model input. The client can't send a "system" role
   //    (validation rejects it), so visitors can't replace the instructions.
   if (mode === "portfolio") {
-    let matches;
+    let prompt;
     try {
-      matches = await retrieve(env, result.messages);
+      const retrieval = await retrieve(env, result.messages);
+      // Clearly unrelated to the site: fixed reply, no model call. Doesn't
+      // depend on a small model admitting it doesn't know, and costs nothing.
+      if (offTopic(retrieval)) return json({ reply: NOT_COVERED, sources: [] });
+      prompt = await buildPrompt(env, retrieval.kept, result.messages);
     } catch (err) {
       console.error("Retrieval failed:", err instanceof Error ? err.message : err);
       return json({ error: "Search is unavailable right now. Try General mode." }, 502);
     }
-    // Nothing relevant: fixed reply, no model call. Doesn't depend on a
-    // small model admitting it doesn't know, and costs nothing.
-    if (matches.length === 0) return json({ reply: NOT_COVERED, sources: [] });
-
-    const prompt = buildPrompt(matches, result.messages);
     return answer(env, prompt.messages, prompt.sources);
   }
 
@@ -148,7 +147,7 @@ async function answer(
       chat_template_kwargs: { enable_thinking: false },
     } as AiTextGenerationInput)) as ModelOutput;
 
-    const reply = extractReply(output);
+    const reply = cleanReply(extractReply(output));
     if (!reply) {
       // Log enough to tell *why* from `wrangler tail`: finish_reason
       // "length" plus reasoning text means the budget went to thinking.
@@ -162,7 +161,7 @@ async function answer(
       }));
       return json({ error: "The model didn't produce an answer. Try asking again, or more briefly." }, 502);
     }
-    return json(sources ? { reply, sources } : { reply });
+    return json(sources ? { reply, sources: citedSources(reply, sources) } : { reply });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("AI.run failed:", message);
@@ -275,6 +274,20 @@ type ModelOutput = {
 function extractReply(output: ModelOutput): string | undefined {
   const text = output.response ?? output.choices?.[0]?.message?.content;
   return text?.trim() || undefined;
+}
+
+/**
+ * The page renders replies as plain text, so markdown the model adds anyway
+ * would show up as literal asterisks. Strip emphasis and headings, and turn
+ * "* item" bullets into "- item".
+ */
+function cleanReply(text: string | undefined): string | undefined {
+  if (!text) return text;
+  return text
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^(\s*)[*•]\s+/gm, "$1- ")
+    .trim() || undefined;
 }
 
 function json(data: unknown, status = 200): Response {

@@ -8,6 +8,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { configFromEnv, deleteIds, embed, listIds, upsert, type VectorRecord } from './cloudflare.ts'
+import { OVERVIEW_ID } from './overview.ts'
 import type { Chunk } from './types.ts'
 
 const EMBED_BATCH = 50 // texts per embedding call
@@ -41,7 +42,10 @@ async function main() {
   const records: VectorRecord[] = []
   for (let i = 0; i < chunks.length; i += EMBED_BATCH) {
     const batch = chunks.slice(i, i + EMBED_BATCH)
-    const vectors = await embed(cfg, batch.map((c) => c.text))
+    // The overview passage is fetched by ID, never by similarity, so its
+    // vector doesn't matter; embed a prefix to stay inside the model's
+    // 512-token input limit.
+    const vectors = await embed(cfg, batch.map((c) => (c.id === OVERVIEW_ID ? c.text.slice(0, 1500) : c.text)))
     batch.forEach((c, j) =>
       records.push({
         id: c.id,

@@ -12,6 +12,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chunkDoc } from './chunk.ts'
+import { buildOverview, OVERVIEW_ID } from './overview.ts'
 import { extractPage, parseSitemap } from './site.ts'
 import type { Chunk, Doc, Sources } from './types.ts'
 
@@ -88,7 +89,8 @@ function report(chunks: Chunk[], docs: Doc[]): string {
   const perDoc = new Map<string, number>()
   for (const c of chunks) perDoc.set(c.url, (perDoc.get(c.url) ?? 0) + 1)
   const empty = docs.filter((d) => !perDoc.has(d.url)).map((d) => d.url)
-  const tooBig = chunks.filter((c) => c.estTokens > 480)
+  // The overview is fetched by ID, not searched, so its length is fine.
+  const tooBig = chunks.filter((c) => c.estTokens > 480 && c.id !== OVERVIEW_ID)
 
   const top = [...perDoc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
   return [
@@ -126,6 +128,9 @@ async function main() {
   const docs = await collectSite(sources)
 
   const chunks = docs.flatMap(chunkDoc)
+  const overview = buildOverview(sources, docs)
+  if (overview) chunks.unshift(overview)
+  else console.warn('  ! no overview passage built: check sources.json "overview"')
 
   // IDs must be unique across the whole index.
   const ids = new Set(chunks.map((c) => c.id))

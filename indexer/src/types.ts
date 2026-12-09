@@ -4,12 +4,21 @@ export type Sources = {
   includeUrls: string[]
   /** Exact URLs to skip, e.g. "https://michaelrooney.dev/journal.html" */
   excludeUrls: string[]
-  }
+  /**
+   * Pages (and how many of their leading sections) combined into the single
+   * "overview" passage the Worker includes with every portfolio answer, so
+   * broad questions ("describe Mike", "summarize his projects") have
+   * something to answer from.
+   */
+  overview: { url: string; sections?: number }[]
+}
 
 /** A page after cleanup, before chunking. */
 export type Doc = {
   url: string
   title: string
+  /** Publication date as shown on the page ("May 28, 2026"), if it has one. */
+  date?: string
   source: 'site'
   sections: Section[]
 }

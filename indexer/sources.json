@@ -3,5 +3,11 @@
   "includeUrls": [],
   "excludeUrls": [
     "https://michaelrooney.dev/journal.html"
+  ],
+  "overview": [
+    { "url": "https://michaelrooney.dev/index.html" },
+    { "url": "https://michaelrooney.dev/portfolio-showcase.html" },
+    { "url": "https://michaelrooney.dev/work/capstone/case-study.html", "sections": 3 },
+    { "url": "https://michaelrooney.dev/work/leftfootlabs/leftfootlabs-index.html", "sections": 2 }
   ]
 }

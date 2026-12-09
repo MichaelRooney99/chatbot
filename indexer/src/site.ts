@@ -67,6 +67,12 @@ export function extractPage(url: string, html: string): Doc {
   const title = h1 || titleTag || url
   root.find('h1').remove()
 
+  // Dated entries show their date in a <time> in the entry header. Stored
+  // separately so every chunk of the page can carry it, not just the first.
+  const timeEl = root.find('.entry-meta time, .entry-header time').first()
+  const date = collapse(timeEl.text()) || undefined
+  timeEl.remove()
+
   const sections: Section[] = [{ heading: '', paragraphs: [] }]
   let line = ''
 
@@ -123,6 +129,7 @@ export function extractPage(url: string, html: string): Doc {
   return {
     url,
     title,
+    date,
     source: 'site',
     sections: sections.filter((s) => s.paragraphs.length > 0),
   }
