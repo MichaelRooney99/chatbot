@@ -63,3 +63,19 @@ jobs:
           done
           echo "::error::/api/health did not return ok after deploy"
           exit 1
+
+      # Last step, so job.status reflects the whole job. continue-on-error:
+      # a Discord outage shouldn't turn a good deploy red.
+      - name: Notify Discord
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: .
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [[ "${{ job.status }}" == "success" ]]; then
+            bash .github/scripts/notify.sh ok deploy "Worker deployed" "/api/health answered ok"
+          else
+            bash .github/scripts/notify.sh fail deploy "Worker deploy failed" "Check the run for the step that failed."
+          fi
+          

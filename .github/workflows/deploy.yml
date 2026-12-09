@@ -49,3 +49,28 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Its own job so it still runs when build fails (deploy is then skipped,
+  # and needs.deploy.result is "skipped", which lands in the fail branch).
+  notify:
+    needs: [build, deploy]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RESULT: ${{ needs.deploy.result }}
+        run: |
+          if [[ "$RESULT" == "success" ]]; then
+            bash .github/scripts/notify.sh ok deploy "Front end deployed" "chat.michaelrooney.dev is updated"
+          else
+            bash .github/scripts/notify.sh fail deploy "Front end deploy failed" "The previous version is still live."
+          fi
+          

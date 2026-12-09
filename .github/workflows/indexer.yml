@@ -78,7 +78,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload changes to Vectorize
-        run: npm run upload -- ${{ inputs.full && '--full' || '' }}
+        id: upload
+        run: |
+          npm run upload -- ${{ inputs.full && '--full' || '' }} | tee out/upload.log
+          echo "summary=$(grep -m1 '^Embedded' out/upload.log)" >> "$GITHUB_OUTPUT"
 
       # Only reached when the upload succeeded, so the cache never records
       # chunks that didn't actually make it into the index.
@@ -97,3 +100,20 @@ jobs:
             indexer/out/chunks-preview.md
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Notify Discord
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: .
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SUMMARY: ${{ steps.upload.outputs.summary }}
+          TRIGGER: ${{ github.event_name }}
+        run: |
+          if [[ "${{ job.status }}" != "success" ]]; then
+            bash .github/scripts/notify.sh fail index "Re-index failed ($TRIGGER)" "Manifest not saved, so the next run retries these changes."
+          elif [[ "$TRIGGER" == "schedule" && "$SUMMARY" == "Embedded 0,"* ]]; then
+            echo "Scheduled run changed nothing; staying quiet."
+          else
+            bash .github/scripts/notify.sh ok index "Re-index complete ($TRIGGER)" "$SUMMARY"
+          fi
