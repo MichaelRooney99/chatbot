@@ -224,8 +224,16 @@ h1 {
 
 /* ── Conversation ──────────────────────────── */
 .log {
-  flex: 1;
-  min-height: 22rem;
+  /* A definite height so long conversations scroll inside the box instead
+     of stretching the page: whatever the window leaves after the header,
+     intro, toggle, input and footer (~39rem), but never under 22rem. */
+  flex: none;
+  height: max(22rem, calc(100dvh - 39rem));
+  min-height: 0;
+  /* Anchors the screen-reader-only labels inside messages to the scroll
+     box; without it, labels on scrolled-away messages sat far below the
+     window and made the whole page taller. */
+  position: relative;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -511,7 +519,9 @@ h1 {
   }
 
   .log {
-    min-height: 0; /* fill what's left between toggle and input */
+    flex: 1; /* fill what's left between toggle and input */
+    height: auto;
+    min-height: 0;
     padding: 0.75rem;
     gap: 0.6rem;
     border-radius: 0.75rem;
