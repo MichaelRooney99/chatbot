@@ -53,7 +53,7 @@ jobs:
       - name: Health check
         run: |
           for attempt in 1 2 3 4 5; do
-            body=$(curl -fsS https://chat.michaelrooney.dev/api/nope) && echo "$body" | grep -q '"ok":true' && {
+            body=$(curl -fsS https://chat.michaelrooney.dev/api/health) && echo "$body" | grep -q '"ok":true' && {
               echo "Health check passed: $body"
               echo "### Worker deployed" >> "$GITHUB_STEP_SUMMARY"
               echo "Commit \`${GITHUB_SHA::7}\`, /api/health: \`$body\`" >> "$GITHUB_STEP_SUMMARY"
@@ -78,3 +78,4 @@ jobs:
           else
             bash .github/scripts/notify.sh fail deploy "Worker deploy failed" "Check the run for the step that failed."
           fi
+          
