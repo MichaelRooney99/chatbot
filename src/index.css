@@ -23,9 +23,14 @@
 }
 
 html,
-body,
-#root {
+body {
   height: 100%;
+}
+
+/* min-height, not height: on short windows the page grows and scrolls
+   instead of squeezing the composer into the footer. */
+#root {
+  min-height: 100%;
 }
 
 body {
@@ -92,7 +97,7 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-  padding: 1.2rem 2rem;
+  padding: 1.2rem 4rem; /* same side padding as the portfolio's sections */
   font-size: 0.82rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -134,13 +139,14 @@ a:hover {
 }
 
 /* ── Page layout ───────────────────────────── */
+/* Same content box as michaelrooney.dev sections: 1280px max, 4rem sides. */
 .chat-page {
   flex: 1;
   min-height: 0;
   width: 100%;
-  max-width: 780px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 2.5rem 1.5rem 1.5rem;
+  padding: 2.5rem 4rem 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -219,7 +225,7 @@ h1 {
 /* ── Conversation ──────────────────────────── */
 .log {
   flex: 1;
-  min-height: 16rem;
+  min-height: 22rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -231,7 +237,8 @@ h1 {
 }
 
 .msg {
-  max-width: 85%;
+  /* The log is wide now; cap bubbles so lines stay readable. */
+  max-width: min(85%, 46rem);
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
   white-space: pre-wrap; /* keep the model's line breaks */
@@ -327,10 +334,14 @@ h1 {
 }
 
 /* ── Composer ──────────────────────────────── */
+/* Stays at its original width, centered under the wider log. */
 .composer {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
 }
 
 .composer textarea {
@@ -430,16 +441,19 @@ h1 {
   color: var(--muted);
 }
 
-@media (max-width: 640px) {
+/* Portfolio drops to 1.5rem side padding at this width too. */
+@media (max-width: 768px) {
   .site-header,
   .site-footer {
-    padding: 1rem 1.25rem;
+    padding: 1rem 1.5rem;
   }
 
   .chat-page {
-    padding: 1.5rem 1rem 1rem;
+    padding: 1.5rem 1.5rem 1rem;
   }
+}
 
+@media (max-width: 640px) {
   .msg {
     max-width: 95%;
   }
