@@ -1,0 +1,7 @@
+{
+  "sitemap": "https://michaelrooney.dev/sitemap.xml",
+  "includeUrls": [],
+  "excludeUrls": [
+    "https://michaelrooney.dev/journal.html"
+  ]
+}

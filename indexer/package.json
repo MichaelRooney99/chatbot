@@ -1,0 +1,19 @@
+{
+  "name": "chatbot-indexer",
+  "private": true,
+  "type": "module",
+  "description": "Builds the portfolio-mode search index: michaelrooney.dev pages -> chunks -> embeddings -> Vectorize.",
+  "scripts": {
+    "dry-run": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cheerio": "^1.1.2",
+    "domhandler": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
