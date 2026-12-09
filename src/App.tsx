@@ -13,24 +13,13 @@ import {
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string
 
 /** Mode the page opens in. */
-const DEFAULT_MODE: Mode = 'general'
+const DEFAULT_MODE: Mode = 'portfolio'
 
 // Everything that differs per mode, in one lookup table.
 const MODE_CONFIG: Record<
   Mode,
   { label: string; intro: string; placeholder: string; suggestions: string[] }
 > = {
-  general: {
-    label: 'General',
-    intro:
-      'A general-purpose AI assistant. Conversations aren’t stored anywhere: reloading the page clears them.',
-    placeholder: 'Ask anything…',
-    suggestions: [
-      'Explain DNS like I’m new to networking.',
-      'Give me three tips for writing a clear bug report.',
-      'What’s the difference between TCP and UDP?',
-    ],
-  },
   portfolio: {
     label: 'About Mike’s work',
     intro:
@@ -40,6 +29,17 @@ const MODE_CONFIG: Record<
       'What is the homelab status page?',
       'What has Mike built with React?',
       'Which certifications is Mike working toward?',
+    ],
+  },
+  general: {
+    label: 'General',
+    intro:
+      'A general-purpose AI assistant. Conversations aren’t stored anywhere: reloading the page clears them.',
+    placeholder: 'Ask anything…',
+    suggestions: [
+      'Explain DNS like I’m new to networking.',
+      'Give me three tips for writing a clear bug report.',
+      'What’s the difference between TCP and UDP?',
     ],
   },
 }
